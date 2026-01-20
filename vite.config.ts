@@ -1,0 +1,34 @@
+import path from 'node:path';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+export default defineConfig(async () => {
+  const { default: pkg } = await import('./package.json');
+
+  return {
+    plugins: [react()],
+    clearScreen: false,
+    server: {
+      port: 4000,
+      strictPort: true,
+      host: false,
+      hmr: {
+        protocol: 'ws',
+        port: 4001,
+      },
+    },
+    resolve: {
+      alias: {
+        '~': path.resolve(import.meta.dirname, 'src'),
+      },
+    },
+    define: {
+      PKG_NAME: JSON.stringify(pkg.productName),
+      PKG_VERSION: JSON.stringify(pkg.version),
+    },
+    build: {
+      chunkSizeWarningLimit: 1000,
+    },
+    base: './',
+  };
+});
