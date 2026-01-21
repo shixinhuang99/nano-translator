@@ -8,9 +8,6 @@ toolchain:
     npm -v
     pnpm -v
 
-run:
-    pnpm tsx ./scripts/run.ts
-
 fmt:
     pnpm biome check --linter-enabled=false --write
 

@@ -10,38 +10,30 @@
   },
   "productName": "Nano Translator",
   "homepage": "",
-  "description": "",
+  "description": "A lightweight Chrome extension for text translation using built-in AI APIs",
   "scripts": {
-    "dev": "vite",
-    "build": "tailwindcss -i input.css -o output.css && tsc && vite build",
+    "build": "tailwindcss -i input.css -o output.css && tsc && vite build && tsx scripts/build.ts",
     "tailwindcss": "tailwindcss -i input.css -o output.css --watch"
   },
   "dependencies": {
-    "@radix-ui/react-scroll-area": "^1.2.1",
-    "@radix-ui/react-select": "^2.1.6",
-    "@radix-ui/react-slot": "^1.1.0",
-    "class-variance-authority": "^0.7.0",
-    "clsx": "^2.1.1",
     "lucide-react": "^0.542.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-error-boundary": "^6.0.0",
-    "tailwind-merge": "^2.5.5",
     "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.11",
+    "@types/chrome": "^0.0.268",
+    "@types/dom-chromium-ai": "^0.0.13",
     "@types/node": "^22.18.0",
-    "tree-kill": "^1.2.2",
-    "tsx": "^4.20.5",
-    "typescript": "^5.6.3",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^5.0.2",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
-    "tailwind-scrollbar": "^3.1.0",
     "tailwindcss": "^3.4.17",
+    "tsx": "^4.20.5",
+    "typescript": "^5.6.3",
     "vite": "^7.1.3"
   }
 }
