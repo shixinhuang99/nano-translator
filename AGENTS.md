@@ -1,5 +1,10 @@
 # Nano Translator Development Guide
 
+## 开发规则
+
+- **代码修改后不要自动运行构建命令** - 修改代码后不要执行 `pnpm build`、`pnpm install` 等构建/安装命令，由开发者手动处理
+- **lucide-react icon 导入** - 从 lucide-react 导入 icon 时使用 `xxxIcon` 命名（如 `CopyIcon`、`ArrowRightLeftIcon`），而不是短名称（如 `Copy`、`ArrowRightLeft`）
+
 ## Project Overview
 
 Nano Translator 是一个基于 Chrome 内置 AI（Translator and Language Detector APIs）的划词翻译 Chrome 插件。该项目利用浏览器原生的 AI 模型进行文本检测和翻译，无需依赖外部服务或用户下载额外模型。
@@ -8,37 +13,11 @@ Nano Translator 是一个基于 Chrome 内置 AI（Translator and Language Detec
 
 ## Tech Stack
 
-- **Frontend Framework**: React 18.3.1 + TypeScript
-- **Build Tool**: Vite 7.1.3
-- **Styling**: Tailwind CSS + Radix UI components
+- **Frontend Framework**: React 18 + TypeScript
+- **Build Tool**: Vite 7
+- **Styling**: Tailwind CSS
 - **Package Manager**: pnpm
 - **Code Quality**: Biome
-- **Type Definitions**: @types/dom-chromium-ai
-
-## Project Structure
-
-```
-nano-translator/
-├── public/
-│   ├── manifest.json           # Chrome 扩展清单 (Manifest V3)
-│   ├── popup.html              # 弹窗 HTML
-│   └── icons/                  # 扩展图标 (16x16, 48x48)
-├── src/
-│   ├── popup/
-│   │   ├── popup.tsx           # React 应用入口
-│   │   └── popup-app.tsx       # 弹窗 UI 组件
-│   ├── content-script/
-│   │   └── content.ts          # 网页划词脚本
-│   ├── background/
-│   │   └── service-worker.ts   # 后台 Service Worker
-│   ├── shared/
-│   │   └── messages.ts         # 消息类型定义
-│   └── types/
-│       └── chrome.d.ts         # Chrome API 类型声明
-├── scripts/
-│   └── build.ts                # 构建后处理脚本
-└── dist/                       # 构建输出（加载此文件夹到 Chrome）
-```
 
 ## Chrome Translator and Language Detector APIs
 
@@ -115,35 +94,6 @@ await Translator.create({
 translator.destroy(); // 销毁实例释放资源
 detector.destroy();
 ```
-
-## Project Architecture
-
-### Popup Component (`src/popup/popup-app.tsx`)
-
-类似谷歌翻译的界面，点击扩展图标弹出：
-
-- 语言选择（源语言 ↔ 目标语言）
-- 文本输入框
-- 翻译按钮
-- 翻译结果显示
-
-### Content Script (`src/content-script/content.ts`)
-
-在网页中运行的脚本，实现划词翻译功能：
-
-- 监听文本选择事件
-- 选中文本末尾显示翻译图标 ▼
-- 点击图标弹出翻译面板
-- 在面板中可以调整语言并翻译
-
-### Service Worker (`src/background/service-worker.ts`)
-
-处理所有翻译请求：
-
-- 接收来自 Popup 和 Content Script 的消息
-- 调用 Chrome Translator API 进行翻译
-- 调用 Chrome Language Detector API 检测语言
-- 检查 API 可用性并处理错误
 
 ## 快速开始
 

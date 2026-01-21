@@ -39,29 +39,6 @@ pnpm build
 - 🚀 本地离线翻译（使用 Chrome 内置 AI）
 - ⚡ 快速响应（无网络延迟）
 
-## 技术栈
-
-- React 18.3.1 + TypeScript
-- Vite 7.1.3
-- Tailwind CSS
-- Chrome Translator & Language Detector APIs
-
-## 项目结构
-
-```
-src/
-├── popup/           # 弹窗 UI
-├── content-script/  # 网页划词脚本
-├── background/      # Service Worker（翻译处理）
-├── shared/          # 共享类型
-└── types/           # TypeScript 定义
-
-public/
-├── manifest.json    # 扩展配置
-├── popup.html
-└── icons/           # 扩展图标
-```
-
 ## 支持的语言
 
 英文、中文、日文、韩文、西班牙文、法文、德文、俄文、葡萄牙文、阿拉伯文

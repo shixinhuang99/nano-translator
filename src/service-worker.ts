@@ -10,7 +10,23 @@ interface DetectLanguageRequest {
   text: string;
 }
 
-type RequestMessage = TranslationRequest | DetectLanguageRequest;
+interface LogRequest {
+  type: 'LOG';
+  level: 'log' | 'warn' | 'error';
+  message: string;
+  data?: string;
+}
+
+type RequestMessage = TranslationRequest | DetectLanguageRequest | LogRequest;
+
+function handleLog(request: LogRequest) {
+  const logFn = console[request.level];
+  if (request.data) {
+    logFn(request.message, request.data);
+  } else {
+    logFn(request.message);
+  }
+}
 
 chrome.runtime.onMessage.addListener(
   (
@@ -18,34 +34,37 @@ chrome.runtime.onMessage.addListener(
     _sender: any,
     sendResponse: (response: any) => void,
   ) => {
+    if (request.type === 'LOG') {
+      handleLog(request as LogRequest);
+      return;
+    }
+
     if (request.type === 'TRANSLATE') {
-      console.log('[ServiceWorker] Received TRANSLATE request:', {
+      console.log('Translate request received', {
         sourceLanguage: request.sourceLanguage,
         targetLanguage: request.targetLanguage,
       });
-
       handleTranslate(
         request.text,
         request.sourceLanguage,
         request.targetLanguage,
       )
         .then((result) => {
-          console.log('[ServiceWorker] Translation succeeded');
+          console.log('Translation succeeded');
           sendResponse({ result });
         })
         .catch((error) => {
-          console.error('[ServiceWorker] Translation failed:', error.message);
+          console.error('Translation failed:', error.message);
           sendResponse({ error: error.message });
         });
       return true;
     }
 
     if (request.type === 'DETECT_LANGUAGE') {
-      console.log('[ServiceWorker] Received DETECT_LANGUAGE request');
-
+      console.log('Language detection request received');
       handleDetectLanguage(request.text)
         .then((result) => {
-          console.log('[ServiceWorker] Language detection succeeded:', {
+          console.log('Language detection succeeded', {
             language: result.language,
             confidence: result.confidence.toFixed(2),
           });
@@ -55,10 +74,7 @@ chrome.runtime.onMessage.addListener(
           });
         })
         .catch((error) => {
-          console.error(
-            '[ServiceWorker] Language detection failed:',
-            error.message,
-          );
+          console.error('Language detection failed:', error.message);
           sendResponse({ error: error.message });
         });
       return true;
@@ -71,7 +87,7 @@ async function handleTranslate(
   sourceLanguage: string,
   targetLanguage: string,
 ): Promise<string> {
-  console.log('[ServiceWorker] Checking translation availability:', {
+  console.log('Checking translation availability', {
     sourceLanguage,
     targetLanguage,
   });
@@ -81,7 +97,7 @@ async function handleTranslate(
     targetLanguage,
   });
 
-  console.log('[ServiceWorker] Availability check result:', availability);
+  console.log('Availability check result', { availability });
 
   if (availability === 'unavailable') {
     throw new Error(
@@ -89,7 +105,7 @@ async function handleTranslate(
     );
   }
 
-  console.log('[ServiceWorker] Creating translator instance');
+  console.log('Creating translator instance');
 
   const translator = await Translator.create({
     sourceLanguage,
@@ -97,12 +113,12 @@ async function handleTranslate(
   });
 
   try {
-    console.log('[ServiceWorker] Executing translation');
+    console.log('Executing translation');
     const result = await translator.translate(text);
-    console.log('[ServiceWorker] Translation execution completed');
+    console.log('Translation execution completed');
     return result;
   } finally {
-    console.log('[ServiceWorker] Destroying translator instance');
+    console.log('Destroying translator instance');
     translator.destroy();
   }
 }
@@ -110,7 +126,7 @@ async function handleTranslate(
 async function handleDetectLanguage(
   text: string,
 ): Promise<{ language: string; confidence: number }> {
-  console.log('[ServiceWorker] Creating language detector instance');
+  console.log('Creating language detector instance');
 
   const detector = await LanguageDetector.create({
     expectedInputLanguages: [
@@ -128,9 +144,9 @@ async function handleDetectLanguage(
   });
 
   try {
-    console.log('[ServiceWorker] Executing language detection');
+    console.log('Executing language detection');
     const results = await detector.detect(text);
-    console.log('[ServiceWorker] Language detection execution completed');
+    console.log('Language detection execution completed');
 
     if (results && results.length > 0) {
       const topResult = results[0];
@@ -141,11 +157,11 @@ async function handleDetectLanguage(
     }
     throw new Error('Unable to detect language');
   } finally {
-    console.log('[ServiceWorker] Destroying detector instance');
+    console.log('Destroying detector instance');
     detector.destroy();
   }
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('[ServiceWorker] Extension installed');
+  console.log('Extension installed');
 });

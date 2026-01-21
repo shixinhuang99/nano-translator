@@ -1,6 +1,3 @@
-declare const PKG_NAME: string;
-declare const PKG_VERSION: string;
-
 declare namespace chrome {
   namespace runtime {
     function sendMessage(

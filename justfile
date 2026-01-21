@@ -18,3 +18,8 @@ check:
 typecheck:
     pnpm tsc -p ./tsconfig.json --noEmit
     pnpm tsc -p ./tsconfig.node.json --noEmit
+
+build:
+	just fmt
+	just check
+	node --run build

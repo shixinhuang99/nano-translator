@@ -12,8 +12,7 @@
   "homepage": "",
   "description": "A lightweight Chrome extension for text translation using built-in AI APIs",
   "scripts": {
-    "build": "tailwindcss -i input.css -o output.css && tsc && vite build && tsx scripts/build.ts",
-    "tailwindcss": "tailwindcss -i input.css -o output.css --watch"
+    "build": "tailwindcss -i src/input.css -o src/output.css && tsc && vite build"
   },
   "dependencies": {
     "lucide-react": "^0.542.0",

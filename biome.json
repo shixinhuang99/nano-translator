@@ -11,15 +11,6 @@
     "rules": {
       "recommended": true,
       "correctness": {
-        "useExhaustiveDependencies": {
-          "level": "error",
-          "options": {
-            "hooks": [
-              { "name": "useSetAtom", "stableResult": true },
-              { "name": "useAtom", "stableResult": [1] }
-            ]
-          }
-        },
         "noUnusedImports": "error",
         "noUnusedVariables": "error"
       },

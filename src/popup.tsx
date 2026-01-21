@@ -1,26 +1,32 @@
-import { ArrowRightLeft, Copy } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRightLeftIcon, CopyIcon } from 'lucide-react';
+import { StrictMode, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { logger } from './shared';
 
 const LANGUAGES = [
-  { code: 'en', name: 'English' },
-  { code: 'zh', name: '中文' },
-  { code: 'ja', name: '日本語' },
-  { code: 'ko', name: '한국어' },
-  { code: 'es', name: 'Español' },
-  { code: 'fr', name: 'Français' },
-  { code: 'de', name: 'Deutsch' },
-  { code: 'it', name: 'Italiano' },
-  { code: 'pt', name: 'Português' },
-  { code: 'ru', name: 'Русский' },
+  { code: 'en', name: '英语(English)' },
+  { code: 'zh', name: '中文(Chinese)' },
+  { code: 'ja', name: '日语(日本語)' },
+  { code: 'ko', name: '韩语(한국어)' },
+  { code: 'es', name: '西班牙语(Español)' },
+  { code: 'fr', name: '法语(Français)' },
+  { code: 'de', name: '德语(Deutsch)' },
+  { code: 'it', name: '意大利语(Italiano)' },
+  { code: 'pt', name: '葡萄牙语(Português)' },
+  { code: 'ru', name: '俄语(Русский)' },
 ];
 
-export default function PopupApp() {
+function PopupApp() {
   const [sourceLanguage, setSourceLanguage] = useState('en');
   const [targetLanguage, setTargetLanguage] = useState('zh');
   const [sourceText, setSourceText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    logger.log('Language changed', { sourceLanguage, targetLanguage });
+  }, [sourceLanguage, targetLanguage]);
 
   const swapLanguages = () => {
     setSourceLanguage(targetLanguage);
@@ -33,7 +39,7 @@ export default function PopupApp() {
       return;
     }
 
-    console.log('[Popup] Starting translation:', {
+    logger.log('Translate button clicked', {
       sourceLanguage,
       targetLanguage,
     });
@@ -45,27 +51,60 @@ export default function PopupApp() {
       await new Promise<void>((resolve) => {
         chrome.runtime.sendMessage(
           {
-            type: 'TRANSLATE',
+            type: 'DETECT_LANGUAGE',
             text: sourceText,
-            sourceLanguage,
-            targetLanguage,
           },
-          (response: any) => {
-            if (response?.error) {
-              console.error('[Popup] Translation failed:', response.error);
-              setError(response.error);
-            } else if (response?.result) {
-              console.log('[Popup] Translation succeeded');
-              setTranslatedText(response.result);
+          (detectResponse: any) => {
+            if (detectResponse?.error) {
+              logger.error('Language detection failed', {
+                error: detectResponse.error,
+              });
+              setError(detectResponse.error);
+              setIsLoading(false);
+              resolve();
+              return;
             }
-            resolve();
+
+            const detectedLanguage = detectResponse?.detectedLanguage;
+
+            if (!detectedLanguage || detectedLanguage === 'und') {
+              logger.error('Unable to detect language');
+              setError('Unable to detect language. Please check your input.');
+              setIsLoading(false);
+              resolve();
+              return;
+            }
+
+            logger.log('Language detected', { detectedLanguage });
+            setSourceLanguage(detectedLanguage);
+
+            chrome.runtime.sendMessage(
+              {
+                type: 'TRANSLATE',
+                text: sourceText,
+                sourceLanguage: detectedLanguage,
+                targetLanguage,
+              },
+              (translateResponse: any) => {
+                if (translateResponse?.error) {
+                  logger.error('Translation failed', {
+                    error: translateResponse.error,
+                  });
+                  setError(translateResponse.error);
+                } else if (translateResponse?.result) {
+                  logger.log('Translation succeeded');
+                  setTranslatedText(translateResponse.result);
+                }
+                setIsLoading(false);
+                resolve();
+              },
+            );
           },
         );
       });
     } catch (error) {
-      console.error('[Popup] Translation error:', error);
+      logger.error('Translation error', { error: String(error) });
       setError('Translation failed');
-    } finally {
       setIsLoading(false);
     }
   };
@@ -73,7 +112,7 @@ export default function PopupApp() {
   const handleCopy = () => {
     if (translatedText) {
       navigator.clipboard.writeText(translatedText);
-      console.log('[Popup] Translation result copied');
+      logger.log('Translation result copied');
     }
   };
 
@@ -101,7 +140,7 @@ export default function PopupApp() {
             className="p-1 hover:bg-gray-200 rounded transition-colors"
             title="Swap languages"
           >
-            <ArrowRightLeft size={18} />
+            <ArrowRightLeftIcon size={18} />
           </button>
 
           <select
@@ -149,7 +188,7 @@ export default function PopupApp() {
                 className="p-1 hover:bg-blue-100 rounded transition-colors"
                 title="Copy translation"
               >
-                <Copy size={16} className="text-gray-600" />
+                <CopyIcon size={16} className="text-gray-600" />
               </button>
             </div>
             <p className="text-gray-900 text-sm leading-relaxed">
@@ -161,3 +200,19 @@ export default function PopupApp() {
     </div>
   );
 }
+
+function main() {
+  const root = document.getElementById('root');
+
+  if (!root) {
+    throw new Error('no root element');
+  }
+
+  createRoot(root).render(
+    <StrictMode>
+      <PopupApp />
+    </StrictMode>,
+  );
+}
+
+main();

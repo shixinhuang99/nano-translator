@@ -1,3 +1,32 @@
+function sendLog(level: 'log' | 'warn' | 'error', message: string, data?: any) {
+  let dataStr: string | undefined;
+
+  if (data !== undefined) {
+    if (typeof data === 'string') {
+      dataStr = data;
+    } else {
+      try {
+        dataStr = JSON.stringify(data);
+      } catch {
+        dataStr = String(data);
+      }
+    }
+  }
+
+  chrome.runtime.sendMessage({
+    type: 'LOG',
+    level,
+    message,
+    data: dataStr,
+  });
+}
+
+const logger = {
+  log: (message: string, data?: any) => sendLog('log', message, data),
+  warn: (message: string, data?: any) => sendLog('warn', message, data),
+  error: (message: string, data?: any) => sendLog('error', message, data),
+};
+
 interface SelectedTextInfo {
   text: string;
   x: number;
@@ -7,11 +36,14 @@ interface SelectedTextInfo {
 let selectedTextInfo: SelectedTextInfo | null = null;
 let floatingIconElement: HTMLElement | null = null;
 
+logger.log('Content script loading');
+
 document.addEventListener('mouseup', () => {
   const selection = window.getSelection();
   const selectedText = selection?.toString().trim();
 
   if (selectedText && selectedText.length > 0) {
+    logger.log('Text selected', { length: selectedText.length });
     const range = selection?.getRangeAt(0);
     if (range) {
       const rect = range.getBoundingClientRect();
@@ -21,7 +53,6 @@ document.addEventListener('mouseup', () => {
         y: rect.top + window.scrollY,
       };
 
-      console.log('[Content] Text selected, showing translation icon');
       showTranslationIcon();
     }
   } else {
@@ -38,11 +69,14 @@ document.addEventListener('mousedown', () => {
 function showTranslationIcon() {
   if (!selectedTextInfo) return;
 
-  console.log('[Content] Creating translation icon');
-
   if (floatingIconElement) {
     floatingIconElement.remove();
   }
+
+  logger.log('Creating translation icon', {
+    x: selectedTextInfo.x,
+    y: selectedTextInfo.y,
+  });
 
   const icon = document.createElement('div');
   icon.id = 'nano-translator-icon';
@@ -79,13 +113,13 @@ function showTranslationIcon() {
 
   icon.addEventListener('click', (e) => {
     e.stopPropagation();
-    console.log('[Content] Translation icon clicked');
+    logger.log('Translation icon clicked');
     showTranslationPopup();
   });
 
   document.body.appendChild(icon);
   floatingIconElement = icon;
-  console.log('[Content] Translation icon displayed');
+  logger.log('Translation icon created');
 }
 
 function hideTranslationIcon() {
@@ -96,9 +130,12 @@ function hideTranslationIcon() {
 }
 
 function showTranslationPopup() {
-  if (!selectedTextInfo) return;
+  if (!selectedTextInfo) {
+    logger.warn('No selected text, cannot open popup');
+    return;
+  }
 
-  console.log('[Content] Opening translation popup');
+  logger.log('Opening translation popup');
 
   let popup = document.getElementById('nano-translator-popup') as HTMLElement;
 
@@ -176,12 +213,15 @@ function showTranslationPopup() {
   const swapBtn = popup.querySelector('#nano-swap-lang') as HTMLButtonElement;
 
   translateBtn.addEventListener('click', () => {
-    if (!selectedTextInfo) return;
+    if (!selectedTextInfo) {
+      logger.warn('No selected text, cannot translate');
+      return;
+    }
 
-    console.log('[Content] Translate button clicked:', {
-      sourceLanguage: sourceLangSelect.value,
-      targetLanguage: targetLangSelect.value,
-    });
+    const sourceLang = sourceLangSelect.value;
+    const targetLang = targetLangSelect.value;
+
+    logger.log('Translate button clicked', { sourceLang, targetLang });
 
     translateBtn.disabled = true;
     translateBtn.textContent = 'Translating...';
@@ -191,22 +231,22 @@ function showTranslationPopup() {
       {
         type: 'TRANSLATE',
         text: selectedTextInfo.text,
-        sourceLanguage: sourceLangSelect.value,
-        targetLanguage: targetLangSelect.value,
+        sourceLanguage: sourceLang,
+        targetLanguage: targetLang,
       },
       (response: any) => {
         if (response?.result) {
-          console.log('[Content] Translation succeeded');
+          logger.log('Translation received successfully');
           resultContainer.textContent = response.result;
           resultContainer.style.display = 'block';
         } else if (response?.error) {
-          console.error('[Content] Translation failed:', response.error);
+          logger.error('Translation error', { error: response.error });
           resultContainer.textContent = `Error: ${response.error}`;
           resultContainer.style.display = 'block';
           resultContainer.style.background = '#fee2e2';
           resultContainer.style.color = '#dc2626';
         } else {
-          console.error('[Content] Translation failed: no response');
+          logger.error('Translation failed with no response');
           resultContainer.textContent = 'Translation failed';
           resultContainer.style.display = 'block';
           resultContainer.style.background = '#fee2e2';
@@ -219,10 +259,10 @@ function showTranslationPopup() {
   });
 
   swapBtn.addEventListener('click', () => {
+    logger.log('Language swap button clicked');
     const temp = sourceLangSelect.value;
     sourceLangSelect.value = targetLangSelect.value;
     targetLangSelect.value = temp;
-    console.log('[Content] Languages swapped');
   });
 
   document.addEventListener('click', (e) => {
@@ -231,12 +271,12 @@ function showTranslationPopup() {
       !popup.contains(e.target as Node) &&
       e.target !== floatingIconElement
     ) {
-      console.log('[Content] Closing popup');
+      logger.log('Closing translation popup');
       popup.style.display = 'none';
     }
   });
 
-  console.log('[Content] Translation popup opened');
+  logger.log('Translation popup opened');
 }
 
 function escapeHtml(text: string): string {
@@ -245,4 +285,4 @@ function escapeHtml(text: string): string {
   return div.innerHTML;
 }
 
-console.log('[Content] Content script loaded');
+logger.log('Content script loaded');
