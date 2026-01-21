@@ -1,28 +1,89 @@
-function sendLog(level: 'log' | 'warn' | 'error', message: string, data?: any) {
-  let dataStr: string | undefined;
+interface TranslationRequest {
+  type: 'TRANSLATE';
+  text: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+}
 
-  if (data !== undefined) {
-    if (typeof data === 'string') {
-      dataStr = data;
-    } else {
-      try {
-        dataStr = JSON.stringify(data);
-      } catch {
-        dataStr = String(data);
-      }
-    }
-  }
+interface DetectLanguageRequest {
+  type: 'DETECT_LANGUAGE';
+  text: string;
+}
 
-  chrome.runtime.sendMessage({
+interface LogRequest {
+  type: 'LOG';
+  level: 'log' | 'warn' | 'error';
+  message: any[];
+}
+
+interface TranslationResponse {
+  result?: string;
+  error?: string;
+}
+
+interface DetectLanguageResponse {
+  detectedLanguage?: string;
+  confidence?: number;
+  error?: string;
+}
+
+type RequestMessage = TranslationRequest | DetectLanguageRequest | LogRequest;
+type ResponseMessage = TranslationResponse | DetectLanguageResponse;
+
+function sendRequest<T extends ResponseMessage>(
+  request: RequestMessage,
+): Promise<T> {
+  return chrome.runtime.sendMessage(request);
+}
+
+function sendLog(level: 'log' | 'warn' | 'error', message: any[]) {
+  const logRequest: LogRequest = {
     type: 'LOG',
     level,
     message,
-    data: dataStr,
-  });
+  };
+
+  chrome.runtime.sendMessage(logRequest);
 }
 
 export const logger = {
-  log: (message: string, data?: any) => sendLog('log', message, data),
-  warn: (message: string, data?: any) => sendLog('warn', message, data),
-  error: (message: string, data?: any) => sendLog('error', message, data),
+  log: (...message: any[]) => sendLog('log', message),
+  warn: (...message: any[]) => sendLog('warn', message),
+  error: (...message: any[]) => sendLog('error', message),
 };
+
+export async function detectLanguage(text: string): Promise<string> {
+  const request: DetectLanguageRequest = {
+    type: 'DETECT_LANGUAGE',
+    text,
+  };
+
+  const response = await sendRequest<DetectLanguageResponse>(request);
+
+  if (response?.detectedLanguage !== undefined) {
+    return response.detectedLanguage;
+  }
+
+  throw new Error('Failed to detect language');
+}
+
+export async function translate(
+  text: string,
+  sourceLanguage: string,
+  targetLanguage: string,
+): Promise<string> {
+  const request: TranslationRequest = {
+    type: 'TRANSLATE',
+    text,
+    sourceLanguage,
+    targetLanguage,
+  };
+
+  const response = await sendRequest<TranslationResponse>(request);
+
+  if (response?.result) {
+    return response.result;
+  }
+
+  throw new Error('Translation failed');
+}

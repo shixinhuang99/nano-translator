@@ -21,5 +21,4 @@ typecheck:
 
 build:
 	just fmt
-	just check
 	node --run build

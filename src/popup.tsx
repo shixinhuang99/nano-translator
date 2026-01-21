@@ -1,19 +1,19 @@
 import { ArrowRightLeftIcon, CopyIcon } from 'lucide-react';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { logger } from './shared';
+import { detectLanguage, logger, translate } from './shared';
 
 const LANGUAGES = [
-  { code: 'en', name: '英语(English)' },
+  { code: 'en', name: 'English(English)' },
   { code: 'zh', name: '中文(Chinese)' },
-  { code: 'ja', name: '日语(日本語)' },
-  { code: 'ko', name: '韩语(한국어)' },
-  { code: 'es', name: '西班牙语(Español)' },
-  { code: 'fr', name: '法语(Français)' },
-  { code: 'de', name: '德语(Deutsch)' },
-  { code: 'it', name: '意大利语(Italiano)' },
-  { code: 'pt', name: '葡萄牙语(Português)' },
-  { code: 'ru', name: '俄语(Русский)' },
+  { code: 'ja', name: '日本語(Japanese)' },
+  { code: 'ko', name: '한국어(Korean)' },
+  { code: 'es', name: 'Español(Spanish)' },
+  { code: 'fr', name: 'Français(French)' },
+  { code: 'de', name: 'Deutsch(German)' },
+  { code: 'it', name: 'Italiano(Italian)' },
+  { code: 'pt', name: 'Português(Portuguese)' },
+  { code: 'ru', name: 'Русский(Russian)' },
 ];
 
 function PopupApp() {
@@ -39,6 +39,11 @@ function PopupApp() {
       return;
     }
 
+    if (sourceLanguage === targetLanguage) {
+      setError('Source and target languages cannot be the same');
+      return;
+    }
+
     logger.log('Translate button clicked', {
       sourceLanguage,
       targetLanguage,
@@ -48,63 +53,33 @@ function PopupApp() {
     setTranslatedText('');
 
     try {
-      await new Promise<void>((resolve) => {
-        chrome.runtime.sendMessage(
-          {
-            type: 'DETECT_LANGUAGE',
-            text: sourceText,
-          },
-          (detectResponse: any) => {
-            if (detectResponse?.error) {
-              logger.error('Language detection failed', {
-                error: detectResponse.error,
-              });
-              setError(detectResponse.error);
-              setIsLoading(false);
-              resolve();
-              return;
-            }
+      const detectedLanguage = await detectLanguage(sourceText);
 
-            const detectedLanguage = detectResponse?.detectedLanguage;
+      if (detectedLanguage === 'und') {
+        setError('Unable to detect language. Please check your input.');
+        return;
+      }
 
-            if (!detectedLanguage || detectedLanguage === 'und') {
-              logger.error('Unable to detect language');
-              setError('Unable to detect language. Please check your input.');
-              setIsLoading(false);
-              resolve();
-              return;
-            }
+      logger.log('Language detected', { detectedLanguage });
+      setSourceLanguage(detectedLanguage);
 
-            logger.log('Language detected', { detectedLanguage });
-            setSourceLanguage(detectedLanguage);
+      if (detectedLanguage === targetLanguage) {
+        setError('Source and target languages cannot be the same');
+        return;
+      }
 
-            chrome.runtime.sendMessage(
-              {
-                type: 'TRANSLATE',
-                text: sourceText,
-                sourceLanguage: detectedLanguage,
-                targetLanguage,
-              },
-              (translateResponse: any) => {
-                if (translateResponse?.error) {
-                  logger.error('Translation failed', {
-                    error: translateResponse.error,
-                  });
-                  setError(translateResponse.error);
-                } else if (translateResponse?.result) {
-                  logger.log('Translation succeeded');
-                  setTranslatedText(translateResponse.result);
-                }
-                setIsLoading(false);
-                resolve();
-              },
-            );
-          },
-        );
-      });
+      const result = await translate(
+        sourceText,
+        detectedLanguage,
+        targetLanguage,
+      );
+      logger.log('Translation succeeded');
+      setTranslatedText(result);
     } catch (error) {
-      logger.error('Translation error', { error: String(error) });
-      setError('Translation failed');
+      const err = error instanceof Error ? error.message : String(error);
+      logger.error('Translation error', { error: err });
+      setError(err);
+    } finally {
       setIsLoading(false);
     }
   };
@@ -121,11 +96,11 @@ function PopupApp() {
       <div className="p-4 space-y-4">
         <h1 className="text-xl font-bold text-gray-900">Nano Translator</h1>
 
-        <div className="flex items-center gap-2 bg-gray-50 p-3 rounded-lg">
+        <div className="flex items-center gap-2 bg-gray-50 p-3 rounded-lg min-w-0">
           <select
             value={sourceLanguage}
             onChange={(e) => setSourceLanguage(e.target.value)}
-            className="flex-1 bg-transparent text-sm font-medium outline-none"
+            className="flex-1 min-w-0 bg-transparent text-sm font-medium outline-none truncate"
           >
             {LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
@@ -137,7 +112,7 @@ function PopupApp() {
           <button
             type="button"
             onClick={swapLanguages}
-            className="p-1 hover:bg-gray-200 rounded transition-colors"
+            className="flex-shrink-0 p-1 hover:bg-gray-200 rounded transition-colors"
             title="Swap languages"
           >
             <ArrowRightLeftIcon size={18} />
@@ -146,7 +121,7 @@ function PopupApp() {
           <select
             value={targetLanguage}
             onChange={(e) => setTargetLanguage(e.target.value)}
-            className="flex-1 bg-transparent text-sm font-medium outline-none"
+            className="flex-1 min-w-0 bg-transparent text-sm font-medium outline-none truncate"
           >
             {LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
@@ -160,7 +135,8 @@ function PopupApp() {
           value={sourceText}
           onChange={(e) => setSourceText(e.target.value)}
           placeholder="Enter text to translate..."
-          className="w-full h-24 p-3 border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="w-full h-24 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          rows={10}
         />
 
         <button

@@ -135,16 +135,16 @@ pnpm build
 
 | 代码 | 语言                 |
 | ---- | -------------------- |
-| en   | English (英文)       |
-| zh   | 中文                 |
-| ja   | 日本語 (日文)        |
-| ko   | 한국어 (韩文)        |
-| es   | Español (西班牙文)   |
-| fr   | Français (法文)      |
-| de   | Deutsch (德文)       |
-| ru   | Русский (俄文)       |
-| pt   | Português (葡萄牙文) |
-| ar   | العربية (阿拉伯文)   |
+| en   | English (英语)       |
+| zh   | Chinese（中文）      |
+| ja   | 日本語 (日语)        |
+| ko   | 한국어 (韩语)        |
+| es   | Español (西班牙语)   |
+| fr   | Français (法语)      |
+| de   | Deutsch (德语)       |
+| ru   | Русский (俄语)       |
+| pt   | Português (葡萄牙语) |
+| ar   | العربية (阿拉伯语)   |
 
 ## 调试指南
 

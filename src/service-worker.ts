@@ -13,18 +13,15 @@ interface DetectLanguageRequest {
 interface LogRequest {
   type: 'LOG';
   level: 'log' | 'warn' | 'error';
-  message: string;
-  data?: string;
+  message: any[];
 }
 
 type RequestMessage = TranslationRequest | DetectLanguageRequest | LogRequest;
 
 function handleLog(request: LogRequest) {
   const logFn = console[request.level];
-  if (request.data) {
-    logFn(request.message, request.data);
-  } else {
-    logFn(request.message);
+  if (request.message.length) {
+    logFn(...request.message);
   }
 }
 
@@ -54,8 +51,8 @@ chrome.runtime.onMessage.addListener(
           sendResponse({ result });
         })
         .catch((error) => {
-          console.error('Translation failed:', error.message);
-          sendResponse({ error: error.message });
+          console.error('Translation failed:', error);
+          sendResponse({ error });
         });
       return true;
     }
@@ -66,7 +63,7 @@ chrome.runtime.onMessage.addListener(
         .then((result) => {
           console.log('Language detection succeeded', {
             language: result.language,
-            confidence: result.confidence.toFixed(2),
+            confidence: result.confidence,
           });
           sendResponse({
             detectedLanguage: result.language,
@@ -74,8 +71,8 @@ chrome.runtime.onMessage.addListener(
           });
         })
         .catch((error) => {
-          console.error('Language detection failed:', error.message);
-          sendResponse({ error: error.message });
+          console.error('Language detection failed:', error);
+          sendResponse({ error });
         });
       return true;
     }
@@ -113,6 +110,16 @@ async function handleTranslate(
   });
 
   try {
+    console.log('Checking translation quota');
+    const totalInputQuota = translator.inputQuota;
+    const inputUsage = await translator.measureInputUsage(text);
+
+    console.log('Quota check result', { totalInputQuota, inputUsage });
+
+    if (inputUsage > totalInputQuota) {
+      throw new Error('Insufficient quota to translate');
+    }
+
     console.log('Executing translation');
     const result = await translator.translate(text);
     console.log('Translation execution completed');
@@ -128,19 +135,21 @@ async function handleDetectLanguage(
 ): Promise<{ language: string; confidence: number }> {
   console.log('Creating language detector instance');
 
+  const expectedInputLanguages = [
+    'en',
+    'zh',
+    'ja',
+    'ko',
+    'es',
+    'fr',
+    'de',
+    'ru',
+    'pt',
+    'ar',
+  ];
+
   const detector = await LanguageDetector.create({
-    expectedInputLanguages: [
-      'en',
-      'zh',
-      'ja',
-      'ko',
-      'es',
-      'fr',
-      'de',
-      'ru',
-      'pt',
-      'ar',
-    ],
+    expectedInputLanguages,
   });
 
   try {
@@ -150,9 +159,30 @@ async function handleDetectLanguage(
 
     if (results && results.length > 0) {
       const topResult = results[0];
+      const detectedLanguage = topResult.detectedLanguage || 'und';
+      const confidence = topResult.confidence ?? 0;
+
+      if (confidence < 0.8) {
+        console.log('Confidence too low', { detectedLanguage, confidence });
+        return {
+          language: 'und',
+          confidence,
+        };
+      }
+
+      if (!expectedInputLanguages.includes(detectedLanguage)) {
+        console.log('Detected language not in expected languages', {
+          detectedLanguage,
+        });
+        return {
+          language: 'und',
+          confidence,
+        };
+      }
+
       return {
-        language: topResult.detectedLanguage || 'und',
-        confidence: topResult.confidence ?? 0,
+        language: detectedLanguage,
+        confidence,
       };
     }
     throw new Error('Unable to detect language');
