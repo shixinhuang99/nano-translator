@@ -171,6 +171,7 @@ document.addEventListener('mousedown', (e) => {
     return;
   }
 
+  window.getSelection()?.removeAllRanges();
   hideTranslationIcon();
   hideTranslationPanel();
   selectedTextInfo = null;

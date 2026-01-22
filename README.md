@@ -7,7 +7,7 @@
 ### 1. 构建
 
 ```bash
-pnpm install
+pnpm i
 pnpm build
 ```
 
@@ -16,20 +16,19 @@ pnpm build
 - 打开 `chrome://extensions/`
 - 启用"开发者模式"
 - 点击"加载已解压的扩展程序"
-- 选择 `dist` 文件夹
+- 选择构建出的文件夹
 
 ### 3. 使用
 
 **方式 A：点击图标翻译**
 
 - 点击工具栏的 Nano Translator 图标
-- 输入文本，选择语言，点击 Translate
+- 输入文本，点击 Translate
 
 **方式 B：划词翻译**
 
 - 在网页上选中文本
-- 点击出现的 ▼ 图标
-- 在弹出面板中点击 Translate
+- 点击出现的图标
 
 ## 功能
 
@@ -42,16 +41,6 @@ pnpm build
 ## 支持的语言
 
 英文、中文、日文、韩文、西班牙文、法文、德文、俄文、葡萄牙文、阿拉伯文
-
-## 调试
-
-### Popup 错误
-
-点击扩展图标 → 右键 → 检查 → Console
-
-### 网页划词错误
-
-网页 F12 → Console（应显示 `[Nano Translator] Content script loaded`）
 
 ### Service Worker 错误
 

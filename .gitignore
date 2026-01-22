@@ -4,6 +4,4 @@ node_modules
 *.tsbuildinfo
 /tmp
 /src/output.css
-/NanoTranslator.crx
-/NanoTranslator.pem
 /NanoTranslator.zip

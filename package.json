@@ -6,10 +6,9 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+.git"
+    "url": "git+https://github.com/shixinhuang99/nano-translator.git"
   },
-  "productName": "Nano Translator",
-  "homepage": "",
+  "homepage": "https://github.com/shixinhuang99/nano-translator",
   "description": "A lightweight Chrome extension for text translation using built-in AI APIs",
   "scripts": {
     "build": "tailwindcss -i src/input.css -o src/output.css && tsc && vite build"

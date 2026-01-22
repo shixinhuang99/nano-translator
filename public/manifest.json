@@ -3,7 +3,7 @@
   "name": "Nano Translator",
   "version": "0.1.0",
   "description": "A lightweight Chrome extension for text translation using built-in AI APIs",
-  "permissions": ["activeTab", "scripting", "contextMenus", "storage"],
+  "permissions": [],
   "action": {
     "default_popup": "popup.html",
     "default_title": "Nano Translator"

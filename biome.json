@@ -2,7 +2,7 @@
   "$schema": "https://biomejs.dev/schemas/2.3.11/schema.json",
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/node_modules", "!**/dist", "!**/*.css"]
+    "includes": ["**", "!**/node_modules", "!**/NanoTranslator", "!**/*.css"]
   },
   "formatter": {
     "indentStyle": "space"
