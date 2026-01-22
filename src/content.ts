@@ -1,31 +1,94 @@
-function sendLog(level: 'log' | 'warn' | 'error', message: string, data?: any) {
-  let dataStr: string | undefined;
+interface TranslationRequest {
+  type: 'TRANSLATE';
+  text: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+}
 
-  if (data !== undefined) {
-    if (typeof data === 'string') {
-      dataStr = data;
-    } else {
-      try {
-        dataStr = JSON.stringify(data);
-      } catch {
-        dataStr = String(data);
-      }
-    }
+interface DetectLanguageRequest {
+  type: 'DETECT_LANGUAGE';
+  text: string;
+}
+
+interface LogRequest {
+  type: 'LOG';
+  level: 'log' | 'warn' | 'error';
+  message: any[];
+}
+
+interface TranslationResponse {
+  result?: string;
+  error?: string;
+}
+
+interface DetectLanguageResponse {
+  detectedLanguage?: string;
+  confidence?: number;
+  error?: string;
+}
+
+function sendRequest<T extends TranslationResponse | DetectLanguageResponse>(
+  request: TranslationRequest | DetectLanguageRequest | LogRequest,
+): Promise<T> {
+  try {
+    return chrome.runtime.sendMessage(request);
+  } catch (error) {
+    logger.error('sendRequest error', { error: (error as Error).message });
+    throw error;
   }
+}
 
-  chrome.runtime.sendMessage({
+function sendLog(level: 'log' | 'warn' | 'error', message: any[]) {
+  const logRequest: LogRequest = {
     type: 'LOG',
     level,
     message,
-    data: dataStr,
-  });
+  };
+
+  chrome.runtime.sendMessage(logRequest);
 }
 
 const logger = {
-  log: (message: string, data?: any) => sendLog('log', message, data),
-  warn: (message: string, data?: any) => sendLog('warn', message, data),
-  error: (message: string, data?: any) => sendLog('error', message, data),
+  log: (...message: any[]) => sendLog('log', message),
+  warn: (...message: any[]) => sendLog('warn', message),
+  error: (...message: any[]) => sendLog('error', message),
 };
+
+async function detectLanguage(text: string): Promise<string> {
+  const request: DetectLanguageRequest = {
+    type: 'DETECT_LANGUAGE',
+    text,
+  };
+
+  const response = await sendRequest<DetectLanguageResponse>(request);
+
+  if (response?.detectedLanguage !== undefined) {
+    return response.detectedLanguage;
+  }
+
+  throw new Error('Failed to detect language');
+}
+
+async function translate(
+  text: string,
+  sourceLanguage: string,
+  targetLanguage: string,
+): Promise<string> {
+  const request: TranslationRequest = {
+    type: 'TRANSLATE',
+    text,
+    sourceLanguage,
+    targetLanguage,
+  };
+
+  const response = await sendRequest<TranslationResponse>(request);
+
+  if (response?.result) {
+    return response.result;
+  }
+
+  throw new Error('Translation failed');
+}
 
 interface SelectedTextInfo {
   text: string;
@@ -33,12 +96,35 @@ interface SelectedTextInfo {
   y: number;
 }
 
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: '英语',
+  zh: '中文',
+  ja: '日语',
+  ko: '韩语',
+  es: '西班牙语',
+  fr: '法语',
+  de: '德语',
+  it: '意大利语',
+  pt: '葡萄牙语',
+  ru: '俄语',
+  ar: '阿拉伯语',
+};
+
+const MAX_PANEL_HEIGHT = 600;
+
 let selectedTextInfo: SelectedTextInfo | null = null;
 let floatingIconElement: HTMLElement | null = null;
+let translationPanel: HTMLElement | null = null;
+let skipNextMouseup = false;
 
 logger.log('Content script loading');
 
 document.addEventListener('mouseup', () => {
+  if (skipNextMouseup) {
+    skipNextMouseup = false;
+    return;
+  }
+
   const selection = window.getSelection();
   const selectedText = selection?.toString().trim();
 
@@ -46,12 +132,22 @@ document.addEventListener('mouseup', () => {
     logger.log('Text selected', { length: selectedText.length });
     const range = selection?.getRangeAt(0);
     if (range) {
-      const rect = range.getBoundingClientRect();
-      selectedTextInfo = {
-        text: selectedText,
-        x: rect.right + window.scrollX,
-        y: rect.top + window.scrollY,
-      };
+      const rects = range.getClientRects();
+      if (rects.length > 0) {
+        const lastRect = rects[rects.length - 1];
+        selectedTextInfo = {
+          text: selectedText,
+          x: lastRect.right,
+          y: lastRect.bottom,
+        };
+      } else {
+        const rect = range.getBoundingClientRect();
+        selectedTextInfo = {
+          text: selectedText,
+          x: rect.right,
+          y: rect.bottom,
+        };
+      }
 
       showTranslationIcon();
     }
@@ -61,8 +157,22 @@ document.addEventListener('mouseup', () => {
   }
 });
 
-document.addEventListener('mousedown', () => {
+document.addEventListener('mousedown', (e) => {
+  const isClickingIcon =
+    floatingIconElement &&
+    (e.target === floatingIconElement ||
+      floatingIconElement.contains(e.target as Node));
+  const isClickingPanel =
+    translationPanel &&
+    (e.target === translationPanel ||
+      translationPanel.contains(e.target as Node));
+
+  if (isClickingIcon || isClickingPanel) {
+    return;
+  }
+
   hideTranslationIcon();
+  hideTranslationPanel();
   selectedTextInfo = null;
 });
 
@@ -81,41 +191,47 @@ function showTranslationIcon() {
   const icon = document.createElement('div');
   icon.id = 'nano-translator-icon';
   icon.innerHTML =
-    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm-2-5h4M10 9h4"></path></svg>';
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>';
 
   icon.style.cssText = `
     position: fixed;
     left: ${selectedTextInfo.x + 5}px;
-    top: ${selectedTextInfo.y - 30}px;
-    width: 28px;
-    height: 28px;
-    background: #1f2937;
+    top: ${selectedTextInfo.y}px;
+    width: 32px;
+    height: 32px;
+    background: #0f89e6;
     border: none;
-    border-radius: 4px;
+    border-radius: 6px;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: white;
     z-index: 2147483647;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-    transition: background-color 0.2s;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    transition: all 0.2s ease;
     padding: 0;
+    flex-shrink: 0;
   `;
 
   icon.addEventListener('mouseenter', () => {
-    icon.style.backgroundColor = '#111827';
+    icon.style.backgroundColor = '#0a73c7';
+    icon.style.boxShadow = '0 4px 16px rgba(15, 137, 230, 0.25)';
   });
 
   icon.addEventListener('mouseleave', () => {
-    icon.style.backgroundColor = '#1f2937';
+    icon.style.backgroundColor = '#0f89e6';
+    icon.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.15)';
   });
 
-  icon.addEventListener('click', (e) => {
+  icon.addEventListener('mousedown', (e) => {
+    e.preventDefault();
     e.stopPropagation();
-    logger.log('Translation icon clicked');
-    showTranslationPopup();
+    skipNextMouseup = true;
+    hideTranslationIcon();
+    showTranslationPanel();
   });
+
+  icon.style.pointerEvents = 'auto';
 
   document.body.appendChild(icon);
   floatingIconElement = icon;
@@ -124,165 +240,158 @@ function showTranslationIcon() {
 
 function hideTranslationIcon() {
   if (floatingIconElement) {
+    logger.log('Removing translation icon');
     floatingIconElement.remove();
     floatingIconElement = null;
   }
 }
 
-function showTranslationPopup() {
+function hideTranslationPanel() {
+  if (translationPanel) {
+    logger.log('Removing translation panel');
+    translationPanel.remove();
+    translationPanel = null;
+  }
+}
+
+function showTranslationPanel() {
+  logger.log('showTranslationPanel called');
+
   if (!selectedTextInfo) {
-    logger.warn('No selected text, cannot open popup');
+    logger.warn('No selected text, cannot open panel');
     return;
   }
 
-  logger.log('Opening translation popup');
+  logger.log('Opening translation panel');
 
-  let popup = document.getElementById('nano-translator-popup') as HTMLElement;
+  hideTranslationPanel();
 
-  if (!popup) {
-    popup = document.createElement('div');
-    popup.id = 'nano-translator-popup';
-    document.body.appendChild(popup);
-  }
+  translationPanel = document.createElement('div');
+  translationPanel.id = 'nano-translator-panel';
 
-  popup.style.cssText = `
+  translationPanel.style.cssText = `
     position: fixed;
     left: ${Math.max(10, selectedTextInfo.x - 180)}px;
-    top: ${selectedTextInfo.y + 30}px;
+    top: ${selectedTextInfo.y}px;
     width: 360px;
+    max-height: ${MAX_PANEL_HEIGHT}px;
+    overflow-y: auto;
     background: white;
     border: 1px solid #e5e7eb;
     border-radius: 8px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
     z-index: 2147483646;
     padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   `;
 
-  const content = `
-    <div style="display: flex; flex-direction: column; gap: 12px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-      <div style="display: flex; gap: 8px;">
-        <select id="nano-source-lang" style="flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; font-size: 14px; outline: none;">
-          <option value="en">English</option>
-          <option value="zh">中文</option>
-          <option value="ja">日本語</option>
-          <option value="ko">한국어</option>
-          <option value="es">Español</option>
-          <option value="fr">Français</option>
-          <option value="de">Deutsch</option>
-          <option value="ru">Русский</option>
-          <option value="pt">Português</option>
-          <option value="ar">العربية</option>
-        </select>
-        <button id="nano-swap-lang" style="width: 36px; height: 36px; border: 1px solid #d1d5db; background: white; border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center;">⇄</button>
-        <select id="nano-target-lang" style="flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; font-size: 14px; outline: none;">
-          <option value="en">English</option>
-          <option value="zh" selected>中文</option>
-          <option value="ja">日本語</option>
-          <option value="ko">한국어</option>
-          <option value="es">Español</option>
-          <option value="fr">Français</option>
-          <option value="de">Deutsch</option>
-          <option value="ru">Русский</option>
-          <option value="pt">Português</option>
-          <option value="ar">العربية</option>
-        </select>
-      </div>
-      <div style="background: #f3f4f6; padding: 10px; border-radius: 4px; max-height: 80px; overflow-y: auto; word-break: break-word; font-size: 14px; color: #374151;">
-        ${escapeHtml(selectedTextInfo.text)}
-      </div>
-      <button id="nano-translate-btn" style="width: 100%; padding: 10px; background: #3b82f6; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: 500; font-size: 14px;">Translate</button>
-      <div id="nano-result-container" style="min-height: 40px; background: #eff6ff; padding: 10px; border-radius: 4px; display: none; word-break: break-word; font-size: 14px; color: #374151;">
-      </div>
-    </div>
+  const languageInfo = document.createElement('div');
+  languageInfo.style.cssText = `
+    font-size: 12px;
+    color: #6b7280;
+    margin-bottom: 12px;
+    font-weight: 500;
   `;
+  languageInfo.textContent = 'Detecting language...';
 
-  popup.innerHTML = content;
+  const sourceTextDiv = document.createElement('div');
+  sourceTextDiv.style.cssText = `
+    background: #f3f4f6;
+    padding: 10px;
+    border-radius: 4px;
+    max-height: 80px;
+    overflow-y: auto;
+    word-break: break-word;
+    font-size: 14px;
+    color: #374151;
+    margin-bottom: 12px;
+  `;
+  sourceTextDiv.textContent = selectedTextInfo.text;
 
-  const translateBtn = popup.querySelector(
-    '#nano-translate-btn',
-  ) as HTMLButtonElement;
-  const resultContainer = popup.querySelector(
-    '#nano-result-container',
-  ) as HTMLElement;
-  const sourceLangSelect = popup.querySelector(
-    '#nano-source-lang',
-  ) as HTMLSelectElement;
-  const targetLangSelect = popup.querySelector(
-    '#nano-target-lang',
-  ) as HTMLSelectElement;
-  const swapBtn = popup.querySelector('#nano-swap-lang') as HTMLButtonElement;
+  const translatedTextDiv = document.createElement('div');
+  translatedTextDiv.style.cssText = `
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    padding: 10px;
+    border-radius: 4px;
+    min-height: 40px;
+    word-break: break-word;
+    font-size: 14px;
+    color: #374151;
+  `;
+  translatedTextDiv.textContent = 'Translating...';
 
-  translateBtn.addEventListener('click', () => {
-    if (!selectedTextInfo) {
-      logger.warn('No selected text, cannot translate');
+  translationPanel.appendChild(languageInfo);
+  translationPanel.appendChild(sourceTextDiv);
+  translationPanel.appendChild(translatedTextDiv);
+
+  document.body.appendChild(translationPanel);
+
+  adjustPanelPosition(MAX_PANEL_HEIGHT);
+
+  performTranslation(selectedTextInfo.text, languageInfo, translatedTextDiv);
+
+  logger.log('Translation panel opened');
+}
+
+function adjustPanelPosition(maxHeight: number) {
+  if (!translationPanel) return;
+
+  const viewportHeight = window.innerHeight;
+  const BOTTOM_MARGIN = 10;
+
+  if (viewportHeight < maxHeight - BOTTOM_MARGIN) {
+    logger.log('Viewport height too small, skipping position adjustment');
+    return;
+  }
+
+  const rect = translationPanel.getBoundingClientRect();
+  const panelHeight = rect.height;
+  const panelBottom = rect.bottom;
+
+  if (panelBottom > viewportHeight) {
+    const newTop = Math.max(0, viewportHeight - panelHeight - BOTTOM_MARGIN);
+    translationPanel.style.top = `${newTop}px`;
+    logger.log('Adjusted panel position', { newTop, panelHeight });
+  }
+}
+
+async function performTranslation(
+  text: string,
+  languageInfo: HTMLElement,
+  resultDiv: HTMLElement,
+) {
+  try {
+    const sourceLanguage = await detectLanguage(text);
+
+    if (sourceLanguage === 'und') {
+      resultDiv.textContent = 'Unable to detect language';
+      resultDiv.style.background = '#fee2e2';
+      resultDiv.style.color = '#dc2626';
+      resultDiv.style.borderColor = '#fecaca';
       return;
     }
 
-    const sourceLang = sourceLangSelect.value;
-    const targetLang = targetLangSelect.value;
+    const sourceName = LANGUAGE_NAMES[sourceLanguage] || sourceLanguage;
+    languageInfo.textContent = sourceName;
 
-    logger.log('Translate button clicked', { sourceLang, targetLang });
+    const result = await translate(text, sourceLanguage, 'zh');
 
-    translateBtn.disabled = true;
-    translateBtn.textContent = 'Translating...';
-    resultContainer.style.display = 'none';
+    resultDiv.textContent = result;
+    resultDiv.style.background = '#eff6ff';
+    resultDiv.style.color = '#374151';
+    resultDiv.style.borderColor = '#bfdbfe';
 
-    chrome.runtime.sendMessage(
-      {
-        type: 'TRANSLATE',
-        text: selectedTextInfo.text,
-        sourceLanguage: sourceLang,
-        targetLanguage: targetLang,
-      },
-      (response: any) => {
-        if (response?.result) {
-          logger.log('Translation received successfully');
-          resultContainer.textContent = response.result;
-          resultContainer.style.display = 'block';
-        } else if (response?.error) {
-          logger.error('Translation error', { error: response.error });
-          resultContainer.textContent = `Error: ${response.error}`;
-          resultContainer.style.display = 'block';
-          resultContainer.style.background = '#fee2e2';
-          resultContainer.style.color = '#dc2626';
-        } else {
-          logger.error('Translation failed with no response');
-          resultContainer.textContent = 'Translation failed';
-          resultContainer.style.display = 'block';
-          resultContainer.style.background = '#fee2e2';
-          resultContainer.style.color = '#dc2626';
-        }
-        translateBtn.disabled = false;
-        translateBtn.textContent = 'Translate';
-      },
-    );
-  });
+    adjustPanelPosition(MAX_PANEL_HEIGHT);
+  } catch (error) {
+    logger.error('Translation error', { error });
+    resultDiv.textContent = `Error: ${error}`;
+    resultDiv.style.background = '#fee2e2';
+    resultDiv.style.color = '#dc2626';
+    resultDiv.style.borderColor = '#fecaca';
 
-  swapBtn.addEventListener('click', () => {
-    logger.log('Language swap button clicked');
-    const temp = sourceLangSelect.value;
-    sourceLangSelect.value = targetLangSelect.value;
-    targetLangSelect.value = temp;
-  });
-
-  document.addEventListener('click', (e) => {
-    if (
-      popup &&
-      !popup.contains(e.target as Node) &&
-      e.target !== floatingIconElement
-    ) {
-      logger.log('Closing translation popup');
-      popup.style.display = 'none';
-    }
-  });
-
-  logger.log('Translation popup opened');
-}
-
-function escapeHtml(text: string): string {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+    adjustPanelPosition(MAX_PANEL_HEIGHT);
+  }
 }
 
 logger.log('Content script loaded');

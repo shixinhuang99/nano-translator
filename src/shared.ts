@@ -27,13 +27,15 @@ interface DetectLanguageResponse {
   error?: string;
 }
 
-type RequestMessage = TranslationRequest | DetectLanguageRequest | LogRequest;
-type ResponseMessage = TranslationResponse | DetectLanguageResponse;
-
-function sendRequest<T extends ResponseMessage>(
-  request: RequestMessage,
+function sendRequest<T extends TranslationResponse | DetectLanguageResponse>(
+  request: TranslationRequest | DetectLanguageRequest | LogRequest,
 ): Promise<T> {
-  return chrome.runtime.sendMessage(request);
+  try {
+    return chrome.runtime.sendMessage(request);
+  } catch (error) {
+    logger.error('sendRequest error', { error: (error as Error).message });
+    throw error;
+  }
 }
 
 function sendLog(level: 'log' | 'warn' | 'error', message: any[]) {
