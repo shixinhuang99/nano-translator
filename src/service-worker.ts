@@ -162,10 +162,10 @@ async function handleDetectLanguage(
       const detectedLanguage = topResult.detectedLanguage || 'und';
       const confidence = topResult.confidence ?? 0;
 
-      if (confidence < 0.6) {
+      if (confidence < 0.8) {
         console.log('Confidence too low', { detectedLanguage, confidence });
         return {
-          language: 'und',
+          language: 'en',
           confidence,
         };
       }

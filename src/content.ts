@@ -369,6 +369,16 @@ async function performTranslation(
       resultDiv.style.background = '#fee2e2';
       resultDiv.style.color = '#dc2626';
       resultDiv.style.borderColor = '#fecaca';
+      languageInfo.textContent = '';
+      return;
+    }
+
+    if (sourceLanguage === 'zh') {
+      resultDiv.textContent = 'Source and target languages cannot be the same';
+      resultDiv.style.background = '#fee2e2';
+      resultDiv.style.color = '#dc2626';
+      resultDiv.style.borderColor = '#fecaca';
+      languageInfo.textContent = '';
       return;
     }
 
