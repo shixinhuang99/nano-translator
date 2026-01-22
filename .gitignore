@@ -1,6 +1,8 @@
 .DS_Store
 node_modules
-dist
+/NanoTranslator
 *.tsbuildinfo
 /tmp
 /src/output.css
+/NanoTranslator.crx
+/NanoTranslator.pem

@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   build: {
-    outDir: 'dist',
+    outDir: 'NanoTranslator',
     rollupOptions: {
       input: {
         popup: path.resolve(import.meta.dirname, 'popup.html'),
